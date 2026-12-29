@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Database from 'better-sqlite3';
 import { MongoClient } from 'mongodb';
 
 try {
@@ -34,31 +33,7 @@ export async function getGuestsCollection() {
   await guestsCollection.createIndex({ id: 1 }, { unique: true });
   await guestsCollection.createIndex({ room_no: 1, status: 1 });
 
-  if ((await guestsCollection.countDocuments()) === 0) {
-    await migrateSQLiteGuests();
-  }
-
   return guestsCollection;
-}
-
-async function migrateSQLiteGuests() {
-  const sqlitePath = process.env.SHALIMAR_SQLITE_MIGRATION_FILE
-    ? path.resolve(process.env.SHALIMAR_SQLITE_MIGRATION_FILE)
-    : path.join(rootDir, 'data', 'shalimar.db');
-  if (!fs.existsSync(sqlitePath)) return;
-
-  const sqlite = new Database(sqlitePath, { readonly: true });
-  const rows = sqlite.prepare('SELECT * FROM guests').all();
-  sqlite.close();
-  if (!rows.length) return;
-
-  await guestsCollection.insertMany(
-    rows.map(row => ({
-      ...row,
-      gst_included: Boolean(row.gst_included),
-    })),
-  );
-  console.log(`Migrated ${rows.length} SQLite guests to MongoDB`);
 }
 
 export async function closeDatabase() {

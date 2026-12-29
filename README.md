@@ -5,7 +5,7 @@ occupancy, bill with GST, capture customer photos, and print a bill / invoice.
 
 ## Stack
 - **Frontend:** React 19 + Vite, react-router-dom
-- **Backend:** Express + better-sqlite3 (SQLite)
+- **Backend:** Express + MongoDB Atlas
 - **Photos:** stored under `uploads/<guestId>/`, served at `/uploads`
 
 ## Getting started
@@ -16,8 +16,9 @@ npm run dev
 `dev` runs both the Vite frontend (port 5173) and the API server
 (port 3001) together. Vite proxies `/api` and `/uploads` to the server.
 
-The SQLite database lives in `data/shalimar.db` and is created on first run
-(with 5 demo guests). Photos are written to `uploads/`.
+Guest records are stored in MongoDB. Configure `MONGODB_URI` and optionally
+`MONGODB_DB_NAME` before starting the server. Photos are written to `uploads/`
+or to `SHALIMAR_UPLOADS_DIR` when configured.
 
 ## Scripts
 - `npm run dev` — frontend + API together
@@ -25,6 +26,7 @@ The SQLite database lives in `data/shalimar.db` and is created on first run
 - `npm run build` — build the frontend to `dist/`
 - `npm start` — run the API server (serves `dist/` if present)
 - `npm run lint` — ESLint
+- `npm run migrate:localstorage -- <guests.json>` — import browser-local guest data
 
 ## Pages
 - `/` — guest register (search, filters, stats)
