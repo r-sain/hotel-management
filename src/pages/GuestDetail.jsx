@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, photoUrl } from '../lib/api.js';
+import { api } from '../lib/api.js';
 import { paiseToINR } from '../lib/money.js';
 import { formatDateTime, duration } from '../lib/datetime.js';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -77,9 +77,6 @@ export default function GuestDetail() {
         <p className="muted loading">Loading…</p>
       </div>
     );
-
-  const guestDocument =
-    photoUrl(guest, 'face') || photoUrl(guest, 'id');
 
   return (
     <div className="page page-narrow">
@@ -171,27 +168,7 @@ export default function GuestDetail() {
 
           <div className="detail-photos">
             <figure>
-              {guestDocument ? (
-                guestDocument.startsWith('data:application/pdf') ||
-                guestDocument.toLowerCase().endsWith('.pdf') ? (
-                  <a
-                    href={guestDocument}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="detail-photo detail-photo-file"
-                  >
-                    Open PDF
-                  </a>
-                ) : (
-                  <img
-                    src={guestDocument}
-                    alt="Guest photo"
-                    className="detail-photo"
-                  />
-                )
-              ) : (
-                <div className="detail-photo detail-photo-empty">No PDF</div>
-              )}
+              <div className="detail-photo detail-photo-empty">No PDF</div>
               <figcaption>Guest photo and ID document</figcaption>
             </figure>
           </div>

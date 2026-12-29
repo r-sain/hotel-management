@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, photoUrl } from '../lib/api.js';
+import { api } from '../lib/api.js';
 import { paiseToINR, paiseToINRShort } from '../lib/money.js';
 import { formatDateTime, duration } from '../lib/datetime.js';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -137,21 +137,13 @@ export default function Dashboard() {
             </thead>
             <tbody>
               {guests.map(g => {
-                const face = photoUrl(g, 'face');
-                const hasFaceImage =
-                  !!face && !face.startsWith('data:application/pdf');
-
                 return (
                   <tr key={g.id}>
                     <td>
                       <Link to={`/guests/${g.id}`} className="guest-link">
-                        {hasFaceImage ? (
-                          <img src={face} alt="" className="avatar" />
-                        ) : (
-                          <span className="avatar avatar-fallback">
-                            {g.name.charAt(0)}
-                          </span>
-                        )}
+                        <span className="avatar avatar-fallback">
+                          {g.name.charAt(0)}
+                        </span>
                         <span>{g.name}</span>
                       </Link>
                     </td>
