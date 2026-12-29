@@ -141,12 +141,14 @@ const server = http.createServer(async (req, res) => {
         .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
         .replace(/\s+/g, ' ')
         .replace(/[. ]+$/g, '')
-        .slice(0, 120) || `Guest ${guestId}`;
+        .replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i, 'Guest')
+        .slice(0, 90)
+        .trim() || `Guest ${guestId}`;
       const datePart = /^\d{4}-\d{2}-\d{2}$/.test(checkinDate)
         ? checkinDate
         : 'unknown-date';
-      const folderName = `${safeName} - ${datePart}`;
-      const filename = `${safeName} - ${datePart}.pdf`;
+      const folderName = `${safeName} - ${datePart}`.slice(0, 180).trim();
+      const filename = `${safeName} - ${datePart}.pdf`.slice(0, 180).trim();
 
       const guestDir = path.join(pdfRoot, folderName);
       fs.mkdirSync(guestDir, { recursive: true });
