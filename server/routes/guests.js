@@ -43,11 +43,13 @@ function withBill(row) {
   const autoDue = Math.max(0, total - row.rent_paid);
   const guest = { ...row };
   delete guest._id;
-  for (const field of ['face_photo', 'id_photo']) {
-    const value = guest[field];
-    if (value) {
-      const filePath = path.resolve(uploadsDir, value);
-      if (!fs.existsSync(filePath)) guest[field] = null;
+  if (process.env.SHALIMAR_LOCAL_PDFS === 'true') {
+    for (const field of ['face_photo', 'id_photo']) {
+      const value = guest[field];
+      if (value) {
+        const filePath = path.resolve(uploadsDir, value);
+        if (!fs.existsSync(filePath)) guest[field] = null;
+      }
     }
   }
   return {
