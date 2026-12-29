@@ -1,5 +1,7 @@
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+
 async function request(path, options = {}) {
-  const response = await fetch(path, {
+  const response = await fetch(`${API_BASE}${path}`, {
     headers: { 'Content-Type': 'application/json', ...options.headers },
     ...options,
   });
@@ -72,5 +74,5 @@ export const api = {
 export function photoUrl(guest, kind) {
   const value = kind === 'face' ? guest?.face_photo : guest?.id_photo;
   if (!value) return null;
-  return value.startsWith('data:') ? value : `/uploads/${value}`;
+  return value.startsWith('data:') ? value : `${API_BASE}/uploads/${value}`;
 }
