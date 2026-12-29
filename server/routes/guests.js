@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, rootDir } from '../db.js';
+import { Buffer } from 'node:buffer';
+import { getGuestsCollection, uploadsDir } from '../db.js';
 
 const router = Router();
-const uploadsDir = path.join(rootDir, 'uploads');
 
 const PHOTO_KINDS = {
   face: { file: 'guest-document.pdf', column: 'face_photo' },
@@ -39,9 +39,11 @@ function withBill(row) {
     base = row.last_bill_amount;
     total = Math.round(base * (1 + rate / 100));
   }
-  const autoDue = total - row.rent_paid;
+  const autoDue = Math.max(0, total - row.rent_paid);
+  const guest = { ...row };
+  delete guest._id;
   return {
-    ...row,
+    ...guest,
     base_amount: base,
     gst_amount: total - base,
     bill_total: total,
@@ -50,20 +52,20 @@ function withBill(row) {
   };
 }
 
-function getGuest(id) {
-  const row = db.prepare('SELECT * FROM guests WHERE id = ?').get(id);
+async function getGuest(id) {
+  const guests = await getGuestsCollection();
+  const row = await guests.findOne({ id: Number(id) });
   return row ? withBill(row) : null;
 }
 
-function checkRoomFree(roomNo, exceptId = 0) {
-  const occ = db
-    .prepare(
-      "SELECT 1 FROM guests WHERE upper(trim(room_no)) = upper(trim(?)) AND status = 'checked-in' AND id != ?",
-    )
-    .get(roomNo, exceptId);
-  return occ
-    ? `Room ${roomNo} is occupied.`
-    : null;
+async function checkRoomFree(roomNo, exceptId = 0) {
+  const guests = await getGuestsCollection();
+  const occ = await guests.findOne({
+    room_no: { $regex: `^${String(roomNo).trim()}$`, $options: 'i' },
+    status: 'checked-in',
+    id: { $ne: exceptId },
+  });
+  return occ ? `Room ${roomNo} is occupied.` : null;
 }
 
 function parseGuestBody(body, { partial = false } = {}) {
@@ -83,7 +85,9 @@ function parseGuestBody(body, { partial = false } = {}) {
   if (!partial || body.phone !== undefined) {
     const phone = String(body.phone || '').trim();
     if (phone && !/^\d{10}$/.test(phone)) {
-      errors.push('Phone number must be exactly 10 digits without a country code');
+      errors.push(
+        'Phone number must be exactly 10 digits without a country code',
+      );
     } else {
       out.phone = phone || null;
     }
@@ -142,57 +146,70 @@ function parseGuestBody(body, { partial = false } = {}) {
 }
 
 // GET /api/guests?search=&status=
-router.get('/', (req, res) => {
-  const { search, status } = req.query;
-  let sql = 'SELECT * FROM guests WHERE 1=1';
-  const params = [];
-  if (status === 'checked-in' || status === 'checked-out') {
-    sql += ' AND status = ?';
-    params.push(status);
+router.get('/', async (req, res) => {
+  try {
+    const guests = await getGuestsCollection();
+    const { search, status } = req.query;
+    const filter = {};
+    if (status === 'checked-in' || status === 'checked-out') {
+      filter.status = status;
+    }
+    if (search) {
+      const pattern = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { name: { $regex: pattern, $options: 'i' } },
+        { room_no: { $regex: pattern, $options: 'i' } },
+      ];
+    }
+    const rows = await guests.find(filter).toArray();
+    rows.sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'checked-in' ? -1 : 1;
+      return (
+        String(a.room_no).localeCompare(String(b.room_no), undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        }) ||
+        String(a.name).localeCompare(String(b.name), undefined, {
+          sensitivity: 'base',
+        })
+      );
+    });
+    res.json(rows.map(withBill));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-  if (search) {
-    sql += ' AND (name LIKE ? OR room_no LIKE ?)';
-    params.push(`%${search}%`, `%${search}%`);
-  }
-  sql +=
-    " ORDER BY (status = 'checked-in') DESC, room_no COLLATE NOCASE, name COLLATE NOCASE";
-  const rows = db
-    .prepare(sql)
-    .all(...params)
-    .map(withBill);
-  res.json(rows);
 });
 
 // GET /api/guests/:id
-router.get('/:id', (req, res) => {
-  const g = getGuest(req.params.id);
-  if (!g) return res.status(404).json({ error: 'Guest not found' });
-  res.json(g);
+router.get('/:id', async (req, res) => {
+  try {
+    const g = await getGuest(req.params.id);
+    if (!g) return res.status(404).json({ error: 'Guest not found' });
+    res.json(g);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // POST /api/guests
-router.post('/', (req, res) => {
-  const { out, errors } = parseGuestBody(req.body || {});
-  if (errors.length) return badRequest(res, errors.join(' '));
-  const status = out.checkout_at ? 'checked-out' : 'checked-in';
-  if (status === 'checked-in') {
-    const roomErr = checkRoomFree(out.room_no);
-    if (roomErr) return res.status(409).json({ error: roomErr });
-  }
-  const info = db
-    .prepare(
-      `
-      INSERT INTO guests
-        (name, phone, guardian_name, address, room_no, no_of_persons, checkin_at, checkout_at, status,
-         rent_paid, rate_per_night, last_bill_amount, gst_included, gst_rate,
-         bill_due_manual, bill_due_note)
-      VALUES
-        (@name, @phone, @guardian_name, @address, @room_no, @no_of_persons, @checkin_at, @checkout_at, @status,
-         @rent_paid, @rate_per_night, @last_bill_amount, @gst_included, @gst_rate,
-         @bill_due_manual, @bill_due_note)
-    `,
-    )
-    .run({
+router.post('/', async (req, res) => {
+  try {
+    const { out, errors } = parseGuestBody(req.body || {});
+    if (errors.length) return badRequest(res, errors.join(' '));
+    const status = out.checkout_at ? 'checked-out' : 'checked-in';
+    if (status === 'checked-in') {
+      const roomErr = await checkRoomFree(out.room_no);
+      if (roomErr) return res.status(409).json({ error: roomErr });
+    }
+    const guests = await getGuestsCollection();
+    const last = await guests.findOne(
+      {},
+      { sort: { id: -1 }, projection: { id: 1 } },
+    );
+    const now = new Date().toISOString();
+    const id = (last?.id || 0) + 1;
+    const document = {
+      id,
       name: out.name,
       phone: out.phone ?? null,
       guardian_name: out.guardian_name ?? null,
@@ -209,45 +226,47 @@ router.post('/', (req, res) => {
       gst_rate: out.gst_rate ?? 5,
       bill_due_manual: out.bill_due_manual ?? null,
       bill_due_note: out.bill_due_note ?? null,
-    });
-  res.status(201).json(getGuest(info.lastInsertRowid));
+      face_photo: null,
+      id_photo: null,
+      created_at: now,
+      updated_at: now,
+    };
+    await guests.insertOne(document);
+    res.status(201).json(await getGuest(id));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // PUT /api/guests/:id
-router.put('/:id', (req, res) => {
-  const existing = db
-    .prepare('SELECT * FROM guests WHERE id = ?')
-    .get(req.params.id);
-  if (!existing) return res.status(404).json({ error: 'Guest not found' });
-  const { out, errors } = parseGuestBody(req.body || {});
-  if (errors.length) return badRequest(res, errors.join(' '));
-  const next = { ...existing, ...out };
-  const status = next.checkout_at ? 'checked-out' : 'checked-in';
-  if (status === 'checked-in') {
-    const roomErr = checkRoomFree(next.room_no, existing.id);
-    if (roomErr) return res.status(409).json({ error: roomErr });
+router.put('/:id', async (req, res) => {
+  try {
+    const guests = await getGuestsCollection();
+    const existing = await guests.findOne({ id: Number(req.params.id) });
+    if (!existing) return res.status(404).json({ error: 'Guest not found' });
+    const { out, errors } = parseGuestBody(req.body || {});
+    if (errors.length) return badRequest(res, errors.join(' '));
+    const next = { ...existing, ...out };
+    const status = next.checkout_at ? 'checked-out' : 'checked-in';
+    if (status === 'checked-in') {
+      const roomErr = await checkRoomFree(next.room_no, existing.id);
+      if (roomErr) return res.status(409).json({ error: roomErr });
+    }
+    await guests.updateOne(
+      { id: existing.id },
+      {
+        $set: {
+          ...out,
+          checkout_at: next.checkout_at || null,
+          status,
+          updated_at: new Date().toISOString(),
+        },
+      },
+    );
+    res.json(await getGuest(existing.id));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-  db.prepare(
-    `
-    UPDATE guests SET
-      name = @name, phone = @phone, guardian_name = @guardian_name,
-      address = @address, room_no = @room_no,
-      no_of_persons = @no_of_persons,
-      checkin_at = @checkin_at, checkout_at = @checkout_at, status = @status,
-      rent_paid = @rent_paid, rate_per_night = @rate_per_night,
-      last_bill_amount = @last_bill_amount,
-      gst_included = @gst_included, gst_rate = @gst_rate,
-      bill_due_manual = @bill_due_manual, bill_due_note = @bill_due_note,
-      updated_at = datetime('now')
-    WHERE id = @id
-    `,
-  ).run({
-    ...next,
-    status,
-    id: existing.id,
-    checkout_at: next.checkout_at || null,
-  });
-  res.json(getGuest(existing.id));
 });
 
 function localNow() {
@@ -257,56 +276,108 @@ function localNow() {
 }
 
 // PATCH /api/guests/:id/checkout
-router.patch('/:id/checkout', (req, res) => {
-  const g = getGuest(req.params.id);
-  if (!g) return res.status(404).json({ error: 'Guest not found' });
-  const now = req.body?.checkout_at || localNow();
-  db.prepare(
-    "UPDATE guests SET checkout_at = ?, status = 'checked-out', updated_at = datetime('now') WHERE id = ?",
-  ).run(now, g.id);
-  res.json(getGuest(g.id));
+router.patch('/:id/checkout', async (req, res) => {
+  try {
+    const guests = await getGuestsCollection();
+    const g = await getGuest(req.params.id);
+    if (!g) return res.status(404).json({ error: 'Guest not found' });
+    const now = req.body?.checkout_at || localNow();
+    await guests.updateOne(
+      { id: g.id },
+      {
+        $set: {
+          checkout_at: now,
+          status: 'checked-out',
+          updated_at: new Date().toISOString(),
+        },
+      },
+    );
+    res.json(await getGuest(g.id));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// PATCH /api/guests/:id/reopen
+router.patch('/:id/reopen', async (req, res) => {
+  try {
+    const guests = await getGuestsCollection();
+    const g = await getGuest(req.params.id);
+    if (!g) return res.status(404).json({ error: 'Guest not found' });
+    const roomErr = await checkRoomFree(g.room_no, g.id);
+    if (roomErr) return res.status(409).json({ error: roomErr });
+    await guests.updateOne(
+      { id: g.id },
+      {
+        $set: {
+          checkout_at: null,
+          status: 'checked-in',
+          updated_at: new Date().toISOString(),
+        },
+      },
+    );
+    res.json(await getGuest(g.id));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // DELETE /api/guests/:id
-router.delete('/:id', (req, res) => {
-  const g = getGuest(req.params.id);
-  if (!g) return res.status(404).json({ error: 'Guest not found' });
-  db.prepare('DELETE FROM guests WHERE id = ?').run(g.id);
+router.delete('/:id', async (req, res) => {
   try {
-    fs.rmSync(path.join(uploadsDir, String(g.id)), {
-      recursive: true,
-      force: true,
-    });
-  } catch {
-    /* ignore leftover files */
+    const guests = await getGuestsCollection();
+    const g = await getGuest(req.params.id);
+    if (!g) return res.status(404).json({ error: 'Guest not found' });
+    await guests.deleteOne({ id: g.id });
+    try {
+      fs.rmSync(path.join(uploadsDir, String(g.id)), {
+        recursive: true,
+        force: true,
+      });
+    } catch {
+      /* ignore leftover files */
+    }
+    res.status(204).end();
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-  res.status(204).end();
 });
 
 // POST /api/guests/:id/photos/:kind   body: { dataUrl: "data:application/pdf;base64,..." }
-router.post('/:id/photos/:kind', (req, res) => {
-  const g = getGuest(req.params.id);
-  if (!g) return res.status(404).json({ error: 'Guest not found' });
-  const kind = req.params.kind;
-  const photoKind = PHOTO_KINDS[kind];
-  if (!photoKind) return badRequest(res, 'Photo kind must be "face" or "id"');
-  const dataUrl = req.body?.dataUrl;
-  if (
-    typeof dataUrl !== 'string' ||
-    !/^data:application\/pdf;base64,/.test(dataUrl)
-  ) {
-    return badRequest(res, 'Expected a base64 PDF data URL in "dataUrl"');
+router.post('/:id/photos/:kind', async (req, res) => {
+  try {
+    const g = await getGuest(req.params.id);
+    if (!g) return res.status(404).json({ error: 'Guest not found' });
+    const kind = req.params.kind;
+    const photoKind = PHOTO_KINDS[kind];
+    if (!photoKind) return badRequest(res, 'Photo kind must be "face" or "id"');
+    const dataUrl = req.body?.dataUrl;
+    if (
+      typeof dataUrl !== 'string' ||
+      !/^data:application\/pdf;base64,/.test(dataUrl)
+    ) {
+      return badRequest(res, 'Expected a base64 PDF data URL in "dataUrl"');
+    }
+    const bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
+    if (bytes.length > 8 * 1024 * 1024)
+      return badRequest(res, 'PDF is larger than 8 MB');
+    const dir = path.join(uploadsDir, String(g.id));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, photoKind.file), bytes);
+    const guests = await getGuestsCollection();
+    await guests.updateOne(
+      { id: g.id },
+      {
+        $set: {
+          [photoKind.column]: `${g.id}/${photoKind.file}`,
+          updated_at: new Date().toISOString(),
+        },
+      },
+    );
+    res.json(await getGuest(g.id));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-  const bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
-  if (bytes.length > 8 * 1024 * 1024)
-    return badRequest(res, 'PDF is larger than 8 MB');
-  const dir = path.join(uploadsDir, String(g.id));
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, photoKind.file), bytes);
-  db.prepare(
-    `UPDATE guests SET ${photoKind.column} = ?, updated_at = datetime('now') WHERE id = ?`,
-  ).run(`${g.id}/${photoKind.file}`, g.id);
-  res.json(getGuest(g.id));
 });
 
 export default router;

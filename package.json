@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "concurrently \"vite\" \"node server/index.js\"",
     "dev:server": "node server/index.js",
+    "migrate:localstorage": "node scripts/import-local-storage.js",
     "build": "vite build",
     "start": "node server/index.js",
     "lint": "eslint .",
@@ -15,6 +16,7 @@
     "better-sqlite3": "^11.10.0",
     "concurrently": "^10.0.5",
     "express": "^4.22.3",
+    "mongodb": "^6.20.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^6.30.6"
