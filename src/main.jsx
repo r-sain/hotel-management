@@ -9,7 +9,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <PinGate>
-        <App />
+        {({ lock }) => <App lockApp={lock} />}
       </PinGate>
     </BrowserRouter>
   </StrictMode>,

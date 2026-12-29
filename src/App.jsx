@@ -5,7 +5,7 @@ import GuestDetail from './pages/GuestDetail.jsx';
 import BillInvoice from './pages/BillInvoice.jsx';
 import './App.css';
 
-export default function App() {
+export default function App({ lockApp }) {
   const isDashboard = useLocation().pathname === '/';
 
   return (
@@ -26,6 +26,17 @@ export default function App() {
             <span className="brand-text brand-text-sub">Hotel Management</span>
           </span>
         </Link>
+        {lockApp && (
+          <button
+            type="button"
+            className="lock-app-button"
+            onClick={lockApp}
+            title="Lock app"
+            aria-label="Lock app"
+          >
+            Lock
+          </button>
+        )}
       </header>
       <main className={`app-main${isDashboard ? ' dashboard-main' : ''}`}>
         <Routes>

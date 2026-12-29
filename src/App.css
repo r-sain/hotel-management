@@ -78,12 +78,31 @@
 }
 
 .app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   padding: 8px 24px;
   position: sticky;
   top: 0;
   z-index: 10;
+}
+
+.lock-app-button {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-muted);
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lock-app-button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .brand {

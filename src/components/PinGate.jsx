@@ -58,14 +58,15 @@ export default function PinGate({ children }) {
     setError('Incorrect PIN');
   }
 
-  if (authorized) return children;
+  if (authorized) {
+    return typeof children === 'function' ? children({ lock: logOut }) : children;
+  }
 
   return (
     <div className="pin-screen">
       <form className="pin-card" onSubmit={submit}>
         <img src="/logopng.png" alt="Shalimar Lodge" className="pin-logo" />
         <h1>Shalimar Lodge</h1>
-        <p>Enter the app PIN</p>
         <input
           className="pin-input"
           type="password"
