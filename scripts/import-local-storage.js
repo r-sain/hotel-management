@@ -2,9 +2,10 @@ import fs from 'node:fs';
 
 const apiUrl = process.env.SHALIMAR_API_URL || 'http://localhost:3001';
 const inputFile = process.argv[2];
+const dryRun = process.argv.includes('--dry-run');
 
 if (!inputFile) {
-  console.error('Usage: npm run migrate:localstorage -- <path-to-guests.json>');
+  console.error('Usage: npm run migrate:localstorage -- <path-to-guests.json> [--dry-run]');
   process.exit(1);
 }
 
@@ -22,10 +23,27 @@ async function request(path, options = {}) {
   return body;
 }
 
+const existingGuests = await request('/api/guests');
+const existingKeys = new Set(
+  existingGuests.map(guest =>
+    `${String(guest.name).trim().toLowerCase()}|${String(guest.room_no).trim()}|${guest.checkin_at}`,
+  ),
+);
+
+let imported = 0;
+let skipped = 0;
+
 for (const guest of guests) {
+  const key = `${String(guest.name).trim().toLowerCase()}|${String(guest.room_no).trim()}|${guest.checkin_at}`;
+  if (existingKeys.has(key)) {
+    skipped += 1;
+    continue;
+  }
+
+  const phoneDigits = String(guest.phone || '').replace(/\D/g, '');
   const body = {
     name: guest.name,
-    phone: guest.phone || null,
+    phone: /^\d{10}$/.test(phoneDigits) ? phoneDigits : null,
     guardian_name: guest.guardian_name || null,
     address: guest.address || null,
     room_no: guest.room_no,
@@ -42,25 +60,21 @@ for (const guest of guests) {
     bill_due_note: guest.bill_due_note || null,
   };
 
+  if (dryRun) {
+    imported += 1;
+    console.log(`Would import: ${guest.name} - Room ${guest.room_no}`);
+    existingKeys.add(key);
+    continue;
+  }
+
   const created = await request('/api/guests', {
     method: 'POST',
     body: JSON.stringify(body),
   });
-
-  for (const kind of ['face', 'id']) {
-    const dataUrl = kind === 'face' ? guest.face_photo : guest.id_photo;
-    if (
-      typeof dataUrl === 'string' &&
-      dataUrl.startsWith('data:application/pdf;base64,')
-    ) {
-      await request(`/api/guests/${created.id}/photos/${kind}`, {
-        method: 'POST',
-        body: JSON.stringify({ dataUrl }),
-      });
-    }
-  }
+  imported += 1;
+  existingKeys.add(key);
 
   console.log(`Imported ${created.id}: ${created.name}`);
 }
 
-console.log(`Imported ${guests.length} guests`);
+console.log(`Imported ${imported} guests; skipped ${skipped} duplicates`);
