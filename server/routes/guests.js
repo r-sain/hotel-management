@@ -2,6 +2,7 @@ import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Buffer } from 'node:buffer';
+import process from 'node:process';
 import { getGuestsCollection, uploadsDir } from '../db.js';
 
 const router = Router();
@@ -42,6 +43,13 @@ function withBill(row) {
   const autoDue = Math.max(0, total - row.rent_paid);
   const guest = { ...row };
   delete guest._id;
+  for (const field of ['face_photo', 'id_photo']) {
+    const value = guest[field];
+    if (value) {
+      const filePath = path.resolve(uploadsDir, value);
+      if (!fs.existsSync(filePath)) guest[field] = null;
+    }
+  }
   return {
     ...guest,
     base_amount: base,
@@ -346,6 +354,9 @@ router.delete('/:id', async (req, res) => {
 // POST /api/guests/:id/photos/:kind   body: { dataUrl: "data:application/pdf;base64,..." }
 router.post('/:id/photos/:kind', async (req, res) => {
   try {
+    if (process.env.SHALIMAR_LOCAL_PDFS !== 'true') {
+      return badRequest(res, 'PDF uploads are disabled on this server');
+    }
     const g = await getGuest(req.params.id);
     if (!g) return res.status(404).json({ error: 'Guest not found' });
     const kind = req.params.kind;

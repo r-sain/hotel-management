@@ -1,4 +1,5 @@
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const PDF_API_BASE = (import.meta.env.VITE_PDF_API_URL || API_BASE).replace(/\/$/, '');
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -64,15 +65,24 @@ export const api = {
   },
 
   async uploadPhoto(id, kind, dataUrl) {
-    return request(`/api/guests/${id}/photos/${kind}`, {
+    const response = await fetch(`${PDF_API_BASE}/api/guests/${id}/photos/${kind}`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dataUrl }),
     });
+    if (response.status === 204) return null;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.error || 'PDF server unavailable');
+      error.status = response.status;
+      throw error;
+    }
+    return data;
   },
 };
 
 export function photoUrl(guest, kind) {
   const value = kind === 'face' ? guest?.face_photo : guest?.id_photo;
   if (!value) return null;
-  return value.startsWith('data:') ? value : `${API_BASE}/uploads/${value}`;
+  return value.startsWith('data:') ? value : `${PDF_API_BASE}/uploads/${value}`;
 }

@@ -193,8 +193,13 @@ export default function GuestForm() {
       const guest = isEdit
         ? await api.updateGuest(id, body)
         : await api.createGuest(body);
-      if (form.guestDocument)
-        await api.uploadPhoto(guest.id, 'face', form.guestDocument);
+      if (form.guestDocument) {
+        try {
+          await api.uploadPhoto(guest.id, 'face', form.guestDocument);
+        } catch (pdfError) {
+          console.warn('Guest saved, but PDF is unavailable:', pdfError.message);
+        }
+      }
       navigate(`/guests/${guest.id}`);
     } catch (err) {
       setError(err.message);
