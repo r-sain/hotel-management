@@ -13,7 +13,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const rootDir = path.resolve(__dirname, '..');
 export const uploadsDir = process.env.SHALIMAR_UPLOADS_DIR
   ? path.resolve(process.env.SHALIMAR_UPLOADS_DIR)
-  : path.join(rootDir, 'uploads');
+  : process.platform === 'win32'
+    ? 'C:\\ShalimarPDFs'
+    : path.join(rootDir, 'uploads');
 
 fs.mkdirSync(uploadsDir, { recursive: true });
 
