@@ -1,3 +1,69 @@
+/* ===== PIN screen ===== */
+.pin-screen {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    linear-gradient(rgba(248, 250, 252, 0.94), rgba(248, 250, 252, 0.94)),
+    var(--surface-2);
+}
+
+.pin-card {
+  width: min(360px, 100%);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  padding: 28px;
+  text-align: center;
+}
+
+.pin-logo {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  margin-bottom: 10px;
+}
+
+.pin-card h1 {
+  margin: 0;
+  font-size: 21px;
+}
+
+.pin-card p {
+  margin: 8px 0 16px;
+  color: var(--text-muted);
+}
+
+.pin-input {
+  width: 100%;
+  height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  text-align: center;
+  font: inherit;
+  font-size: 18px;
+  letter-spacing: 0.16em;
+}
+
+.pin-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.pin-error {
+  margin-top: 10px;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.pin-submit {
+  width: 100%;
+  margin-top: 14px;
+}
+
 /* ===== App shell ===== */
 .app {
   min-height: 100svh;
