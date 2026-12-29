@@ -18,6 +18,8 @@ export default function Dashboard() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
+  const [sortKey, setSortKey] = useState('checkin_at');
+  const [sortDirection, setSortDirection] = useState('desc');
 
   const load = useCallback(
     async ({ showLoading = true } = {}) => {
@@ -46,6 +48,22 @@ export default function Dashboard() {
     );
     return () => window.clearInterval(interval);
   }, [load]);
+
+  const sortedGuests = useMemo(() => {
+    return [...guests].sort((a, b) => {
+      const aValue = sortKey === 'checkout_at'
+        ? (a.checkout_at || '')
+        : (a.checkin_at || '');
+      const bValue = sortKey === 'checkout_at'
+        ? (b.checkout_at || '')
+        : (b.checkin_at || '');
+      if (!aValue && !bValue) return 0;
+      if (!aValue) return 1;
+      if (!bValue) return -1;
+      const comparison = aValue.localeCompare(bValue);
+      return sortDirection === 'asc' ? comparison : -comparison;
+    });
+  }, [guests, sortKey, sortDirection]);
 
   const stats = useMemo(() => {
     const inHouse = guests.filter(g => g.status === 'checked-in');
@@ -104,6 +122,24 @@ export default function Dashboard() {
             {f.label}
           </button>
         ))}
+        <label className="sort-control">
+          <span>Sort</span>
+          <select
+            className="input"
+            value={sortKey}
+            onChange={e => setSortKey(e.target.value)}
+          >
+            <option value="checkin_at">Check-in</option>
+            <option value="checkout_at">Check-out</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => setSortDirection(direction => direction === 'asc' ? 'desc' : 'asc')}
+        >
+          {sortDirection === 'asc' ? 'Ascending' : 'Descending'}
+        </button>
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -118,7 +154,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {guests.length > 0 && (
+      {sortedGuests.length > 0 && (
         <div className="table-wrap">
           <table className="guest-table">
             <thead>
@@ -136,7 +172,7 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody>
-              {guests.map(g => {
+              {sortedGuests.map(g => {
                 return (
                   <tr key={g.id}>
                     <td>

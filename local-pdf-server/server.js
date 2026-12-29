@@ -135,12 +135,24 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const guestDir = path.join(pdfRoot, guestId);
+      const guestName = String(body.guestName || `Guest ${guestId}`).trim();
+      const checkinDate = String(body.checkinAt || '').slice(0, 10);
+      const safeName = guestName
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+        .replace(/\s+/g, ' ')
+        .replace(/[. ]+$/g, '')
+        .slice(0, 120) || `Guest ${guestId}`;
+      const datePart = /^\d{4}-\d{2}-\d{2}$/.test(checkinDate)
+        ? checkinDate
+        : 'unknown-date';
+      const folderName = `${safeName} - ${datePart}`;
+      const filename = `${safeName} - ${datePart}.pdf`;
+
+      const guestDir = path.join(pdfRoot, folderName);
       fs.mkdirSync(guestDir, { recursive: true });
-      const filename = kind === 'face' ? 'guest-document.pdf' : 'id.pdf';
       fs.writeFileSync(path.join(guestDir, filename), bytes);
 
-      const reference = `${guestId}/${filename}`;
+      const reference = `${folderName}/${filename}`;
       sendJson(res, 200, {
         reference,
         url: `http://127.0.0.1:${port}/files/${encodeURI(reference)}`,

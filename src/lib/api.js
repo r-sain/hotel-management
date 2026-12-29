@@ -65,13 +65,19 @@ export const api = {
     return request(`/api/guests/${id}`, { method: 'DELETE' });
   },
 
-  async uploadPhoto(id, kind, dataUrl) {
+  async uploadPhoto(id, kind, dataUrl, metadata = {}) {
     let response;
     try {
       response = await fetch(`${PDF_API_BASE}/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guestId: id, kind, dataUrl }),
+        body: JSON.stringify({
+          guestId: id,
+          kind,
+          dataUrl,
+          guestName: metadata.guestName,
+          checkinAt: metadata.checkinAt,
+        }),
       });
     } catch {
       throw new Error(

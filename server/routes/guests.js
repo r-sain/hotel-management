@@ -360,7 +360,7 @@ router.patch('/:id/pdf/:kind', async (req, res) => {
     const photoKind = PHOTO_KINDS[kind];
     if (!photoKind) return badRequest(res, 'Kind must be "face" or "id"');
     const reference = String(req.body?.reference || '').trim();
-    if (!/^\d+\/[^/\\]+\.pdf$/i.test(reference)) {
+    if (!/^[^/\\]+\/[^/\\]+\.pdf$/i.test(reference)) {
       return badRequest(res, 'Invalid local PDF reference');
     }
 

@@ -195,7 +195,10 @@ export default function GuestForm() {
         : await api.createGuest(body);
       if (form.guestDocument) {
         try {
-          await api.uploadPhoto(guest.id, 'face', form.guestDocument);
+          await api.uploadPhoto(guest.id, 'face', form.guestDocument, {
+            guestName: form.name,
+            checkinAt: form.checkin_at,
+          });
         } catch (pdfError) {
           console.warn(
             'Guest saved, but PDF is unavailable:',
