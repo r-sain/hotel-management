@@ -1,5 +1,9 @@
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-const PDF_API_BASE = (import.meta.env.VITE_PDF_API_URL || API_BASE).replace(/\/$/, '');
+const configuredPdfBase = (import.meta.env.VITE_PDF_API_URL || '').replace(/\/$/, '');
+const isLocalApp =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const PDF_API_BASE = configuredPdfBase || (isLocalApp ? '' : null);
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -65,11 +69,17 @@ export const api = {
   },
 
   async uploadPhoto(id, kind, dataUrl) {
-    const response = await fetch(`${PDF_API_BASE}/api/guests/${id}/photos/${kind}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dataUrl }),
-    });
+    if (!PDF_API_BASE && !isLocalApp) {
+      throw new Error('PDF upload requires the local office PDF server');
+    }
+    const response = await fetch(
+      `${PDF_API_BASE || ''}/api/guests/${id}/photos/${kind}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataUrl }),
+      },
+    );
     if (response.status === 204) return null;
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -84,5 +94,7 @@ export const api = {
 export function photoUrl(guest, kind) {
   const value = kind === 'face' ? guest?.face_photo : guest?.id_photo;
   if (!value) return null;
-  return value.startsWith('data:') ? value : `${PDF_API_BASE}/uploads/${value}`;
+  if (value.startsWith('data:')) return value;
+  if (!PDF_API_BASE && !isLocalApp) return null;
+  return `${PDF_API_BASE || ''}/uploads/${value}`;
 }
