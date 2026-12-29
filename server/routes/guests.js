@@ -353,6 +353,37 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
+// PATCH /api/guests/:id/pdf/:kind   body: { reference: "82/guest-document.pdf" }
+router.patch('/:id/pdf/:kind', async (req, res) => {
+  try {
+    const kind = req.params.kind;
+    const photoKind = PHOTO_KINDS[kind];
+    if (!photoKind) return badRequest(res, 'Kind must be "face" or "id"');
+    const reference = String(req.body?.reference || '').trim();
+    if (!/^\d+\/[^/\\]+\.pdf$/i.test(reference)) {
+      return badRequest(res, 'Invalid local PDF reference');
+    }
+
+    const guests = await getGuestsCollection();
+    const guestId = Number(req.params.id);
+    const result = await guests.updateOne(
+      { id: guestId },
+      {
+        $set: {
+          [photoKind.column]: reference,
+          updated_at: new Date().toISOString(),
+        },
+      },
+    );
+    if (!result.matchedCount) {
+      return res.status(404).json({ error: 'Guest not found' });
+    }
+    res.json(await getGuest(guestId));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // POST /api/guests/:id/photos/:kind   body: { dataUrl: "data:application/pdf;base64,..." }
 router.post('/:id/photos/:kind', async (req, res) => {
   try {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api } from '../lib/api.js';
+import { api, getLocalPdfStatus, photoUrl } from '../lib/api.js';
 import { paiseToINR } from '../lib/money.js';
 import { formatDateTime, duration } from '../lib/datetime.js';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -13,6 +13,7 @@ export default function GuestDetail() {
   const [guest, setGuest] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pdfServerAvailable, setPdfServerAvailable] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -26,6 +27,16 @@ export default function GuestDetail() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getLocalPdfStatus().then(available => {
+      if (!cancelled) setPdfServerAvailable(available);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [guest?.id]);
 
   const act = async fn => {
     setBusy(true);
@@ -77,6 +88,9 @@ export default function GuestDetail() {
         <p className="muted loading">Loading…</p>
       </div>
     );
+
+  const guestDocument =
+    photoUrl(guest, 'face') || photoUrl(guest, 'id');
 
   return (
     <div className="page page-narrow">
@@ -168,7 +182,24 @@ export default function GuestDetail() {
 
           <div className="detail-photos">
             <figure>
-              <div className="detail-photo detail-photo-empty">No PDF</div>
+              {guestDocument && pdfServerAvailable ? (
+                <a
+                  href={guestDocument}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="detail-photo detail-photo-file"
+                >
+                  Open PDF
+                </a>
+              ) : pdfServerAvailable === false ? (
+                <div className="detail-photo detail-photo-empty">
+                  Click the desktop PDF Server launcher
+                </div>
+              ) : (
+                <div className="detail-photo detail-photo-empty">
+                  {guestDocument ? 'Checking PDF server…' : 'No PDF'}
+                </div>
+              )}
               <figcaption>Guest photo and ID document</figcaption>
             </figure>
           </div>

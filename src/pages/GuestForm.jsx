@@ -197,7 +197,10 @@ export default function GuestForm() {
         try {
           await api.uploadPhoto(guest.id, 'face', form.guestDocument);
         } catch (pdfError) {
-          console.warn('Guest saved, but PDF is unavailable:', pdfError.message);
+          console.warn(
+            'Guest saved, but PDF is unavailable:',
+            pdfError.message,
+          );
         }
       }
       navigate(`/guests/${guest.id}`);
@@ -469,7 +472,6 @@ export default function GuestForm() {
               showDue
             />
           </div>
-
         </section>
 
         {/* Documents */}

@@ -1,9 +1,6 @@
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const configuredPdfBase = (import.meta.env.VITE_PDF_API_URL || '').replace(/\/$/, '');
-const isLocalApp =
-  typeof window !== 'undefined' &&
-  ['localhost', '127.0.0.1'].includes(window.location.hostname);
-const PDF_API_BASE = configuredPdfBase || (isLocalApp ? '' : null);
+export const PDF_API_BASE = configuredPdfBase || 'http://127.0.0.1:3123';
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -69,17 +66,18 @@ export const api = {
   },
 
   async uploadPhoto(id, kind, dataUrl) {
-    if (!PDF_API_BASE && !isLocalApp) {
-      throw new Error('PDF upload requires the local office PDF server');
-    }
-    const response = await fetch(
-      `${PDF_API_BASE || ''}/api/guests/${id}/photos/${kind}`,
-      {
+    let response;
+    try {
+      response = await fetch(`${PDF_API_BASE}/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataUrl }),
-      },
-    );
+        body: JSON.stringify({ guestId: id, kind, dataUrl }),
+      });
+    } catch {
+      throw new Error(
+        'The local PDF server is not running. Click the Shalimar PDF Server desktop launcher and try again.',
+      );
+    }
     if (response.status === 204) return null;
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -87,14 +85,26 @@ export const api = {
       error.status = response.status;
       throw error;
     }
-    return data;
+
+    return request(`/api/guests/${id}/pdf/${kind}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ reference: data.reference }),
+    });
   },
 };
+
+export async function getLocalPdfStatus() {
+  try {
+    const response = await fetch(`${PDF_API_BASE}/health`, { method: 'GET' });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
 
 export function photoUrl(guest, kind) {
   const value = kind === 'face' ? guest?.face_photo : guest?.id_photo;
   if (!value) return null;
   if (value.startsWith('data:')) return value;
-  if (!PDF_API_BASE && !isLocalApp) return null;
-  return `${PDF_API_BASE || ''}/uploads/${value}`;
+  return `${PDF_API_BASE}/files/${encodeURI(value).replace(/%2F/g, '/')}`;
 }
